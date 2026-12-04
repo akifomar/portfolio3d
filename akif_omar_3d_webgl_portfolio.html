@@ -1,0 +1,1349 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Akif Omar — 3D WebGL Portfolio</title>
+
+  <!-- Google Fonts: Space Grotesk (Display & UI) + JetBrains Mono (Technical & Terminal) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Space Grotesk', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Three.js r128 (cdnjs) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & LIVE 3D THEME VARIABLES
+       ========================================================================== */
+    :root {
+      --bg-base: #05040f;
+      --glass-bg: rgba(14, 10, 32, 0.56);
+      --glass-strong: rgba(9, 7, 22, 0.78);
+      --border-subtle: rgba(192, 132, 252, 0.24);
+      --border-bright: rgba(244, 114, 182, 0.65);
+      --accent-1: #c084fc; /* Luminous Wisteria */
+      --accent-2: #f472b6; /* Glowing Pink Rose */
+      --accent-3: #e9d5ff; /* Soft Lavender */
+      --glow-1: rgba(192, 132, 252, 0.42);
+      --glow-2: rgba(244, 114, 182, 0.45);
+      --spotlight: rgba(244, 114, 182, 0.22);
+      --title-grad: linear-gradient(120deg, #ffffff 0%, #fbcfe8 30%, #c084fc 60%, #f472b6 88%, #ffffff 100%);
+    }
+
+    body.theme-matrix {
+      --bg-base: #020604;
+      --glass-bg: rgba(4, 18, 9, 0.62);
+      --glass-strong: rgba(2, 12, 6, 0.84);
+      --border-subtle: rgba(0, 255, 65, 0.24);
+      --border-bright: rgba(0, 255, 65, 0.72);
+      --accent-1: #00ff41; /* Neon Hacker Green */
+      --accent-2: #059669; /* Deep Emerald */
+      --accent-3: #a7f3d0; /* Crisp Terminal Mint */
+      --glow-1: rgba(0, 255, 65, 0.35);
+      --glow-2: rgba(5, 150, 105, 0.5);
+      --spotlight: rgba(0, 255, 65, 0.18);
+      --title-grad: linear-gradient(120deg, #ecfdf5 0%, #00ff41 35%, #34d399 68%, #00ff41 88%, #ecfdf5 100%);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-base);
+      color: #f8fafc;
+      font-family: 'Space Grotesk', sans-serif;
+      overflow-x: hidden;
+      transition: background-color 0.6s ease;
+    }
+
+    /* Full-Screen Fixed 3D WebGL Canvas */
+    #webgl-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      display: block;
+    }
+
+    /* UI Layer: pointer-events none on empty space so 3D clicks pass through */
+    .ui-layer {
+      position: relative;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .interactive-ui {
+      pointer-events: auto;
+    }
+
+    /* Glassmorphic Surfaces */
+    .glass-panel {
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 14px 44px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      transition: border-color 0.35s ease, box-shadow 0.35s ease, background-color 0.5s ease;
+    }
+
+    .glass-nav {
+      background: var(--glass-strong);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border-subtle);
+      transition: border-color 0.4s ease, background-color 0.5s ease;
+    }
+
+    /* Iridescent Shimmer Title */
+    .shimmer-title {
+      background: var(--title-grad);
+      background-size: 220% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: shimmerFlow 6s linear infinite;
+      filter: drop-shadow(0 0 28px var(--glow-1));
+    }
+
+    @keyframes shimmerFlow {
+      0% { background-position: 0% center; }
+      100% { background-position: 220% center; }
+    }
+
+    /* Accent Utilities */
+    .text-accent-1 { color: var(--accent-1); }
+    .text-accent-2 { color: var(--accent-2); }
+    .text-accent-3 { color: var(--accent-3); }
+    .border-accent { border-color: var(--border-subtle); }
+
+    /* Glowing Buttons */
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+      color: #05040f;
+      font-weight: 700;
+      box-shadow: 0 0 24px var(--glow-1);
+      transition: transform 0.22s ease, box-shadow 0.22s ease, filter 0.22s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 0 36px var(--glow-2), 0 0 14px var(--glow-1);
+      filter: brightness(1.08);
+    }
+
+    .btn-glass {
+      background: var(--glass-bg);
+      border: 1px solid var(--border-subtle);
+      color: #f8fafc;
+      backdrop-filter: blur(12px);
+      transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    }
+
+    .btn-glass:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-bright);
+      box-shadow: 0 0 22px var(--glow-1);
+    }
+
+    .btn-glass.active-state {
+      border-color: var(--border-bright);
+      box-shadow: 0 0 24px var(--glow-2);
+      color: var(--accent-1);
+    }
+
+    /* 3D Hover Tilt Project Cards with Dynamic Spotlight */
+    .tilt-card {
+      position: relative;
+      transform-style: preserve-3d;
+      will-change: transform;
+      overflow: hidden;
+      transition: transform 0.16s ease-out, border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .tilt-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(
+        400px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+        var(--spotlight),
+        transparent 62%
+      );
+      opacity: 0;
+      transition: opacity 0.3s ease;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .tilt-card:hover::before {
+      opacity: 1;
+    }
+
+    .tilt-card:hover {
+      border-color: var(--border-bright);
+      box-shadow: 0 20px 52px rgba(0, 0, 0, 0.6), 0 0 30px var(--glow-1);
+    }
+
+    .tilt-inner {
+      position: relative;
+      z-index: 1;
+      transform: translateZ(18px);
+    }
+
+    /* Tech Stack Cards */
+    .tech-chip {
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid var(--border-subtle);
+      transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    }
+
+    .tech-chip:hover {
+      transform: translateY(-3px);
+      border-color: var(--border-bright);
+      box-shadow: 0 10px 26px var(--glow-1);
+    }
+
+    /* Pulse Status Dot */
+    @keyframes pulseDot {
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 var(--glow-2); }
+      70% { transform: scale(1); box-shadow: 0 0 0 8px rgba(0, 0, 0, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(0, 0, 0, 0); }
+    }
+    .status-dot {
+      background-color: var(--accent-2);
+      animation: pulseDot 2.2s infinite;
+    }
+
+    /* Terminal Scrollbar */
+    .term-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .term-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .term-scroll::-webkit-scrollbar-thumb {
+      background: var(--border-subtle);
+      border-radius: 999px;
+    }
+
+    /* Glowing Divider */
+    .glow-divider {
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--accent-1), var(--accent-2), transparent);
+      opacity: 0.65;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-fuchsia-500/30 selection:text-white">
+
+  <!-- Full-Screen Fixed 3D WebGL Canvas -->
+  <canvas id="webgl-canvas" aria-label="Interactive 3D Cyber-Botanical WebGL Scene"></canvas>
+
+  <!-- Floating UI Layer -->
+  <div class="ui-layer min-h-screen flex flex-col">
+
+    <!-- ========================================================================
+         STICKY GLASSMORPHIC NAVIGATION
+         ======================================================================== -->
+    <header class="glass-nav interactive-ui sticky top-0 z-50 w-full">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+        <!-- Brand -->
+        <a href="#home" class="flex items-center gap-2.5 group">
+          <span class="w-8 h-8 rounded-lg flex items-center justify-center font-mono font-bold text-xs border border-accent bg-white/5 text-accent-1 group-hover:scale-105 transition-transform">
+            AO
+          </span>
+          <span class="font-mono text-xs sm:text-sm font-semibold tracking-wider text-white">
+            AKIF OMAR <span class="text-accent-2">//</span> 3D
+          </span>
+        </a>
+
+        <!-- Navigation Links -->
+        <nav class="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300">
+          <a href="#home" class="hover:text-white transition-colors">Home</a>
+          <a href="#projects" class="hover:text-white transition-colors">Projects</a>
+          <a href="#toolkit" class="hover:text-white transition-colors">Toolkit</a>
+          <a href="#terminal" class="hover:text-white transition-colors">Terminal</a>
+        </nav>
+
+        <!-- Live 3D Theme Switcher -->
+        <div class="flex items-center gap-2">
+          <button
+            id="nav-theme-btn"
+            type="button"
+            class="btn-primary px-3.5 py-1.5 rounded-xl text-xs font-mono flex items-center gap-1.5 cursor-pointer"
+            title="Switch 3D WebGL Theme"
+          >
+            <span id="nav-theme-icon">🌸</span>
+            <span id="nav-theme-label">Wisteria Shimmer</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ========================================================================
+         MAIN CONTENT SECTIONS
+         ======================================================================== -->
+    <main class="flex-1">
+
+      <!-- 1. HERO SECTION -->
+      <section id="home" class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 min-h-[90vh] flex flex-col items-center justify-center text-center py-20">
+        <!-- Role Badge -->
+        <div class="glass-panel interactive-ui inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full mb-7">
+          <span class="w-2 h-2 rounded-full status-dot"></span>
+          <span class="font-mono text-[11px] sm:text-xs tracking-[0.14em] uppercase text-accent-3">
+            Computer Science @ Bennett University &bull; Cybersecurity Specialisation
+          </span>
+        </div>
+
+        <!-- Display Name -->
+        <h1 class="shimmer-title font-bold text-5xl sm:text-7xl md:text-8xl tracking-tight leading-none mb-6 select-none">
+          AKIF OMAR
+        </h1>
+
+        <!-- Tagline -->
+        <p class="max-w-2xl text-base sm:text-xl text-slate-200 leading-relaxed mb-9 px-3 drop-shadow">
+          I build interfaces and keep digging until I understand the system underneath.
+        </p>
+
+        <!-- Action Buttons -->
+        <div class="interactive-ui flex flex-wrap items-center justify-center gap-3.5">
+          <a href="#projects" class="btn-primary px-6 py-3 rounded-2xl text-sm sm:text-base flex items-center gap-2">
+            <span>Explore Projects</span>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </a>
+          <a
+            href="https://github.com/akifomar"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn-glass px-5 py-3 rounded-2xl text-sm sm:text-base font-medium flex items-center gap-2"
+          >
+            <svg class="w-4 h-4 text-accent-1" fill="currentColor" viewBox="0 0 24 24">
+              <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+            </svg>
+            <span>GitHub</span>
+          </a>
+          <a
+            href="https://www.linkedin.com/in/akifomar/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn-glass px-5 py-3 rounded-2xl text-sm sm:text-base font-medium flex items-center gap-2"
+          >
+            <svg class="w-4 h-4 text-accent-2" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z" />
+            </svg>
+            <span>LinkedIn</span>
+          </a>
+        </div>
+
+        <!-- Interactive 3D Hint -->
+        <p class="mt-12 font-mono text-[11px] sm:text-xs text-slate-400 tracking-wider uppercase">
+          ✦ Click anywhere on the 3D space to send a terrain ripple &amp; pulse the core
+        </p>
+      </section>
+
+      <!-- 2. FEATURED PROJECTS SECTION -->
+      <section id="projects" class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-10">
+          <div>
+            <p class="font-mono text-xs uppercase tracking-[0.2em] text-accent-2 mb-1">01 // Featured Projects</p>
+            <h2 class="text-3xl sm:text-4xl font-bold text-white">Selected Builds</h2>
+          </div>
+          <a
+            href="https://github.com/akifomar?tab=repositories"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="interactive-ui font-mono text-xs text-accent-1 hover:text-white transition-colors"
+          >
+            Browse all repositories ↗
+          </a>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <!-- Project 1: Minimal Calculator -->
+          <article class="glass-panel interactive-ui tilt-card rounded-2xl p-6 sm:p-8 flex flex-col justify-between">
+            <div class="tilt-inner">
+              <div class="flex items-center justify-between mb-4">
+                <span class="font-mono text-xs text-accent-2 tracking-widest">01 // WEB APP</span>
+                <span class="w-2 h-2 rounded-full bg-accent-1"></span>
+              </div>
+              <h3 class="text-xl sm:text-2xl font-bold text-white mb-3">Minimal Calculator</h3>
+              <p class="text-sm sm:text-base text-slate-300 leading-relaxed mb-6">
+                Clean browser calculator exploring JavaScript logic, input handling, and responsive UI.
+              </p>
+              <div class="flex flex-wrap gap-2 mb-7">
+                <span class="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-white/5 border border-accent text-accent-3">HTML</span>
+                <span class="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-white/5 border border-accent text-accent-3">CSS</span>
+                <span class="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-white/5 border border-accent text-accent-3">JS</span>
+              </div>
+            </div>
+            <div class="tilt-inner flex items-center gap-3 pt-4 border-t border-white/10">
+              <a href="https://github.com/akifomar/minimal-calculator" target="_blank" rel="noopener noreferrer" class="btn-glass px-4 py-2 rounded-xl text-xs font-mono">Repo ↗</a>
+              <a href="https://akifomar.github.io/minimal-calculator/" target="_blank" rel="noopener noreferrer" class="btn-primary px-4 py-2 rounded-xl text-xs font-mono">Live ↗</a>
+            </div>
+          </article>
+
+          <!-- Project 2: Network Fundamentals -->
+          <article class="glass-panel interactive-ui tilt-card rounded-2xl p-6 sm:p-8 flex flex-col justify-between">
+            <div class="tilt-inner">
+              <div class="flex items-center justify-between mb-4">
+                <span class="font-mono text-xs text-accent-2 tracking-widest">02 // NETWORKING</span>
+                <span class="w-2 h-2 rounded-full bg-accent-2"></span>
+              </div>
+              <h3 class="text-xl sm:text-2xl font-bold text-white mb-3">Network Fundamentals</h3>
+              <p class="text-sm sm:text-base text-slate-300 leading-relaxed mb-6">
+                An interactive guide that traces a packet through the TCP/IP stack.
+              </p>
+              <div class="flex flex-wrap gap-2 mb-7">
+                <span class="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-white/5 border border-accent text-accent-3">JavaScript</span>
+                <span class="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-white/5 border border-accent text-accent-3">TCP/IP</span>
+                <span class="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-white/5 border border-accent text-accent-3">Learning Tool</span>
+              </div>
+            </div>
+            <div class="tilt-inner flex items-center gap-3 pt-4 border-t border-white/10">
+              <a href="https://github.com/akifomar/network-fundamentals" target="_blank" rel="noopener noreferrer" class="btn-glass px-4 py-2 rounded-xl text-xs font-mono">Repo ↗</a>
+              <a href="https://akifomar.github.io/network-fundamentals/" target="_blank" rel="noopener noreferrer" class="btn-primary px-4 py-2 rounded-xl text-xs font-mono">Live ↗</a>
+            </div>
+          </article>
+
+          <!-- Project 3: Study Sprint -->
+          <article class="glass-panel interactive-ui tilt-card rounded-2xl p-6 sm:p-8 flex flex-col justify-between">
+            <div class="tilt-inner">
+              <div class="flex items-center justify-between mb-4">
+                <span class="font-mono text-xs text-accent-2 tracking-widest">03 // PRODUCTIVITY</span>
+                <span class="w-2 h-2 rounded-full bg-accent-1"></span>
+              </div>
+              <h3 class="text-xl sm:text-2xl font-bold text-white mb-3">Study Sprint</h3>
+              <p class="text-sm sm:text-base text-slate-300 leading-relaxed mb-6">
+                A local-first study planner for focused blocks, tasks, and browser-based storage.
+              </p>
+              <div class="flex flex-wrap gap-2 mb-7">
+                <span class="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-white/5 border border-accent text-accent-3">JavaScript</span>
+                <span class="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-white/5 border border-accent text-accent-3">Local Storage</span>
+                <span class="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-white/5 border border-accent text-accent-3">Productivity</span>
+              </div>
+            </div>
+            <div class="tilt-inner flex items-center gap-3 pt-4 border-t border-white/10">
+              <a href="https://github.com/akifomar/study-planner" target="_blank" rel="noopener noreferrer" class="btn-glass px-4 py-2 rounded-xl text-xs font-mono">Repo ↗</a>
+              <a href="https://akifomar.github.io/study-planner/" target="_blank" rel="noopener noreferrer" class="btn-primary px-4 py-2 rounded-xl text-xs font-mono">Live ↗</a>
+            </div>
+          </article>
+
+          <!-- Project 4: 3D Cyber-Botanical Portfolio -->
+          <article class="glass-panel interactive-ui tilt-card rounded-2xl p-6 sm:p-8 flex flex-col justify-between">
+            <div class="tilt-inner">
+              <div class="flex items-center justify-between mb-4">
+                <span class="font-mono text-xs text-accent-2 tracking-widest">04 // 3D WEBGL</span>
+                <span class="w-2 h-2 rounded-full status-dot"></span>
+              </div>
+              <h3 class="text-xl sm:text-2xl font-bold text-white mb-3">3D Cyber-Botanical Portfolio</h3>
+              <p class="text-sm sm:text-base text-slate-300 leading-relaxed mb-6">
+                Interactive Three.js WebGL space with real-time wave terrain, orbiting network nodes, and live terminal control.
+              </p>
+              <div class="flex flex-wrap gap-2 mb-7">
+                <span class="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-white/5 border border-accent text-accent-3">Three.js</span>
+                <span class="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-white/5 border border-accent text-accent-3">WebGL</span>
+                <span class="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-white/5 border border-accent text-accent-3">HTML5</span>
+              </div>
+            </div>
+            <div class="tilt-inner flex items-center gap-3 pt-4 border-t border-white/10">
+              <a href="https://github.com/akifomar/akifomar.github.io" target="_blank" rel="noopener noreferrer" class="btn-glass px-4 py-2 rounded-xl text-xs font-mono">Repo ↗</a>
+              <a href="https://akifomar.github.io/" target="_blank" rel="noopener noreferrer" class="btn-primary px-4 py-2 rounded-xl text-xs font-mono">Live ↗</a>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- 3. TOOLKIT / TECH STACK SECTION -->
+      <section id="toolkit" class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
+        <div class="mb-10">
+          <p class="font-mono text-xs uppercase tracking-[0.2em] text-accent-2 mb-1">02 // Toolkit</p>
+          <h2 class="text-3xl sm:text-4xl font-bold text-white">Tech Stack &amp; Focus</h2>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <!-- Shipping With -->
+          <div class="glass-panel interactive-ui rounded-2xl p-6 sm:p-8">
+            <div class="flex items-center justify-between mb-6">
+              <h3 class="text-xl font-bold text-white flex items-center gap-2">
+                <span class="text-accent-1">✦</span> Shipping With
+              </h3>
+              <span class="font-mono text-[11px] px-2.5 py-1 rounded-full bg-white/5 border border-accent text-accent-3">ACTIVE</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div class="tech-chip rounded-xl p-4">
+                <p class="font-mono text-[11px] text-accent-2 mb-1">01</p>
+                <p class="font-semibold text-white">HTML5</p>
+                <p class="text-xs text-slate-400 mt-0.5">Semantic markup &amp; structure</p>
+              </div>
+              <div class="tech-chip rounded-xl p-4">
+                <p class="font-mono text-[11px] text-accent-1 mb-1">02</p>
+                <p class="font-semibold text-white">CSS3</p>
+                <p class="text-xs text-slate-400 mt-0.5">Glassmorphism &amp; responsive UI</p>
+              </div>
+              <div class="tech-chip rounded-xl p-4">
+                <p class="font-mono text-[11px] text-accent-2 mb-1">03</p>
+                <p class="font-semibold text-white">JavaScript</p>
+                <p class="text-xs text-slate-400 mt-0.5">Interactive logic &amp; DOM state</p>
+              </div>
+              <div class="tech-chip rounded-xl p-4">
+                <p class="font-mono text-[11px] text-accent-1 mb-1">04</p>
+                <p class="font-semibold text-white">WebGL / Three.js</p>
+                <p class="text-xs text-slate-400 mt-0.5">Real-time 3D scenes &amp; shaders</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Leveling Up In -->
+          <div class="glass-panel interactive-ui rounded-2xl p-6 sm:p-8">
+            <div class="flex items-center justify-between mb-6">
+              <h3 class="text-xl font-bold text-white flex items-center gap-2">
+                <span class="text-accent-2">⌘</span> Leveling Up In
+              </h3>
+              <span class="font-mono text-[11px] px-2.5 py-1 rounded-full bg-white/5 border border-accent text-accent-2">SYSTEMS</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div class="tech-chip rounded-xl p-4">
+                <p class="font-mono text-[11px] text-accent-1 mb-1">01</p>
+                <p class="font-semibold text-white">Python</p>
+                <p class="text-xs text-slate-400 mt-0.5">Automation &amp; security scripting</p>
+              </div>
+              <div class="tech-chip rounded-xl p-4">
+                <p class="font-mono text-[11px] text-accent-2 mb-1">02</p>
+                <p class="font-semibold text-white">Linux</p>
+                <p class="text-xs text-slate-400 mt-0.5">CLI workflows &amp; OS internals</p>
+              </div>
+              <div class="tech-chip rounded-xl p-4">
+                <p class="font-mono text-[11px] text-accent-1 mb-1">03</p>
+                <p class="font-semibold text-white">TCP/IP Networking</p>
+                <p class="text-xs text-slate-400 mt-0.5">Packet flow &amp; protocol layers</p>
+              </div>
+              <div class="tech-chip rounded-xl p-4">
+                <p class="font-mono text-[11px] text-accent-2 mb-1">04</p>
+                <p class="font-semibold text-white">Cybersecurity Fundamentals</p>
+                <p class="text-xs text-slate-400 mt-0.5">Secure-by-design architecture</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. INTERACTIVE TERMINAL SECTION -->
+      <section id="terminal" class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-6">
+          <div>
+            <p class="font-mono text-xs uppercase tracking-[0.2em] text-accent-2 mb-1">03 // Live 3D Control Shell</p>
+            <h2 class="text-3xl sm:text-4xl font-bold text-white">Interactive Terminal</h2>
+          </div>
+          <span class="font-mono text-xs text-slate-400">Commands control the live 3D WebGL scene</span>
+        </div>
+
+        <div class="glass-panel interactive-ui rounded-2xl overflow-hidden shadow-2xl">
+          <!-- Terminal Title Bar -->
+          <div class="px-4 py-3 border-b border-accent bg-black/45 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full bg-rose-500/90"></span>
+              <span class="w-3 h-3 rounded-full bg-amber-400/90"></span>
+              <span class="w-3 h-3 rounded-full bg-emerald-400/90"></span>
+            </div>
+            <div class="font-mono text-xs text-slate-300">root@akifomar:~# — webgl-ctl</div>
+            <div class="font-mono text-[10px] uppercase tracking-widest text-accent-1">CONNECTED</div>
+          </div>
+
+          <!-- Quick-Command Chips -->
+          <div class="px-4 py-2.5 border-b border-accent bg-black/30 flex flex-wrap items-center gap-2">
+            <span class="font-mono text-[11px] text-slate-400 mr-1">Quick run:</span>
+            <button type="button" data-cmd="help" class="cmd-chip font-mono text-xs px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-accent text-accent-3 transition cursor-pointer">help</button>
+            <button type="button" data-cmd="whoami" class="cmd-chip font-mono text-xs px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-accent text-accent-3 transition cursor-pointer">whoami</button>
+            <button type="button" data-cmd="projects" class="cmd-chip font-mono text-xs px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-accent text-accent-3 transition cursor-pointer">projects</button>
+            <button type="button" data-cmd="skills" class="cmd-chip font-mono text-xs px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-accent text-accent-3 transition cursor-pointer">skills</button>
+            <button type="button" data-cmd="theme" class="cmd-chip font-mono text-xs px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-accent text-accent-1 transition cursor-pointer">theme</button>
+            <button type="button" data-cmd="warp" class="cmd-chip font-mono text-xs px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-accent text-accent-2 transition cursor-pointer">warp</button>
+            <button type="button" data-cmd="packet" class="cmd-chip font-mono text-xs px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-accent text-accent-2 transition cursor-pointer">packet</button>
+            <button type="button" data-cmd="clear" class="cmd-chip font-mono text-xs px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-accent text-slate-300 transition cursor-pointer">clear</button>
+          </div>
+
+          <!-- Output Stream -->
+          <div id="term-output" class="term-scroll p-4 sm:p-6 h-72 sm:h-80 overflow-y-auto font-mono text-xs sm:text-sm leading-relaxed space-y-2 bg-black/35"></div>
+
+          <!-- Input Prompt -->
+          <form id="term-form" class="px-4 sm:px-6 py-3.5 border-t border-accent bg-black/50 flex items-center gap-2.5">
+            <span class="font-mono text-xs sm:text-sm font-semibold text-accent-2 shrink-0">root@akifomar:~#</span>
+            <input
+              id="term-input"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Type 'help', 'warp', 'packet', or 'theme'..."
+              class="w-full bg-transparent border-none outline-none font-mono text-xs sm:text-sm text-white placeholder-slate-500"
+            />
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <!-- ========================================================================
+         FOOTER
+         ======================================================================== -->
+    <footer class="max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-24 sm:pb-14">
+      <div class="glow-divider w-full mb-8"></div>
+      <div class="interactive-ui flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
+        <div>
+          <p class="font-mono text-xs sm:text-sm tracking-[0.16em] text-accent-3 font-semibold uppercase">
+            Make it useful. Understand why it works.
+          </p>
+          <p class="font-mono text-[11px] text-slate-400 mt-1">
+            Akif Omar &bull; Bennett University &bull; Three.js WebGL
+          </p>
+        </div>
+        <div class="flex items-center gap-5 font-mono text-xs sm:text-sm">
+          <a href="https://github.com/akifomar" target="_blank" rel="noopener noreferrer" class="text-slate-300 hover:text-white transition-colors">GitHub ↗</a>
+          <a href="https://www.linkedin.com/in/akifomar/" target="_blank" rel="noopener noreferrer" class="text-slate-300 hover:text-white transition-colors">LinkedIn ↗</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ==========================================================================
+       FLOATING 3D CONTROLS HUD (BOTTOM RIGHT)
+       ========================================================================== -->
+  <div class="interactive-ui fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 glass-panel rounded-full px-2.5 py-2 flex items-center gap-1.5 sm:gap-2 shadow-2xl">
+    <button
+      id="hud-ripple-btn"
+      type="button"
+      class="btn-glass px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-mono cursor-pointer flex items-center gap-1.5"
+      title="Send 3D Terrain Ripple & Pulse Core"
+    >
+      <span class="text-accent-2">◎</span>
+      <span>Pulse Ripple</span>
+    </button>
+    <button
+      id="hud-warp-btn"
+      type="button"
+      class="btn-glass px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-mono cursor-pointer flex items-center gap-1.5"
+      title="Toggle Hyperdrive Warp Speed"
+    >
+      <span class="text-accent-1">⚡</span>
+      <span>Warp</span>
+    </button>
+    <button
+      id="hud-theme-btn"
+      type="button"
+      class="btn-glass px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-mono cursor-pointer flex items-center gap-1"
+      title="Switch 3D Theme"
+    >
+      <span id="hud-theme-icon">🌸</span>
+    </button>
+  </div>
+
+  <!-- ==========================================================================
+       THREE.JS 3D WEBGL ENGINE + INTERACTIVE TERMINAL & TILT LOGIC
+       ========================================================================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* ----------------------------------------------------------------------
+         1. THEME DEFINITIONS (Wisteria Shimmer vs Cyber Matrix)
+         ---------------------------------------------------------------------- */
+      const THEMES = {
+        wisteria: {
+          label: 'Wisteria Shimmer',
+          icon: '🌸',
+          bgHex: 0x05040f,
+          fogHex: 0x05040f,
+          primaryHex: 0xc084fc,
+          secondaryHex: 0xf472b6,
+          accentHex: 0xe9d5ff,
+          terrainHex: 0xa855f7,
+          light1Hex: 0xc084fc,
+          light2Hex: 0xf472b6,
+        },
+        matrix: {
+          label: 'Cyber Matrix',
+          icon: '🟢',
+          bgHex: 0x020604,
+          fogHex: 0x020604,
+          primaryHex: 0x00ff41,
+          secondaryHex: 0x059669,
+          accentHex: 0xa7f3d0,
+          terrainHex: 0x00ff41,
+          light1Hex: 0x00ff41,
+          light2Hex: 0x10b981,
+        },
+      };
+
+      let currentTheme = 'wisteria';
+      let isWarp = false;
+      let corePulse = 0;
+
+      /* ----------------------------------------------------------------------
+         2. THREE.JS 3D SCENE SETUP
+         ---------------------------------------------------------------------- */
+      const canvas = document.getElementById('webgl-canvas');
+      let renderer, scene, camera;
+      let sculptureGroup, coreMesh, shellMesh, petalGroup, ringMeshes = [];
+      let terrainMesh, terrainGeo, terrainBaseZ;
+      let particlePoints, particleGeo, warpLines, warpLineGeo;
+      let pointLight1, pointLight2, ambientLight;
+
+      // Orbiting TCP/IP data packets + burst packets
+      const orbitingPackets = [];
+      const burstPackets = [];
+
+      // Active 3D ripples propagating across the wave terrain
+      const terrainRipples = [];
+
+      // Mouse & Scroll state for smooth camera fly-through
+      const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
+      let scrollProgress = 0;
+
+      // Materials referenced for live theme updates
+      const themeMaterials = {};
+
+      function initThreeScene() {
+        try {
+          renderer = new THREE.WebGLRenderer({
+            canvas: canvas,
+            antialias: true,
+            powerPreference: 'high-performance',
+          });
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          renderer.setSize(window.innerWidth, window.innerHeight);
+
+          const t = THEMES[currentTheme];
+          scene = new THREE.Scene();
+          scene.background = new THREE.Color(t.bgHex);
+          scene.fog = new THREE.FogExp2(t.fogHex, 0.026);
+
+          camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 140);
+          camera.position.set(0, 1.4, 11.5);
+
+          // Lights
+          ambientLight = new THREE.AmbientLight(0xffffff, 0.45);
+          scene.add(ambientLight);
+
+          pointLight1 = new THREE.PointLight(t.light1Hex, 3.2, 45);
+          pointLight1.position.set(6, 5, 8);
+          scene.add(pointLight1);
+
+          pointLight2 = new THREE.PointLight(t.light2Hex, 2.8, 45);
+          pointLight2.position.set(-7, -2, 6);
+          scene.add(pointLight2);
+
+          // ---- CENTERPIECE 3D SCULPTURE ----
+          sculptureGroup = new THREE.Group();
+          sculptureGroup.position.set(0, 0.8, 0);
+          scene.add(sculptureGroup);
+
+          // Luminous Crystalline Core (TorusKnot)
+          const coreGeo = new THREE.TorusKnotGeometry(1.15, 0.34, 128, 20);
+          themeMaterials.core = new THREE.MeshStandardMaterial({
+            color: t.primaryHex,
+            emissive: t.secondaryHex,
+            emissiveIntensity: 0.55,
+            roughness: 0.18,
+            metalness: 0.82,
+          });
+          coreMesh = new THREE.Mesh(coreGeo, themeMaterials.core);
+          sculptureGroup.add(coreMesh);
+
+          // Outer Wireframe Icosahedron Shell
+          const shellGeo = new THREE.IcosahedronGeometry(2.3, 1);
+          themeMaterials.shell = new THREE.MeshBasicMaterial({
+            color: t.accentHex,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.32,
+          });
+          shellMesh = new THREE.Mesh(shellGeo, themeMaterials.shell);
+          sculptureGroup.add(shellMesh);
+
+          // Blooming Geometric Lotus / Rose Petals
+          petalGroup = new THREE.Group();
+          sculptureGroup.add(petalGroup);
+
+          themeMaterials.petal = new THREE.MeshStandardMaterial({
+            color: t.secondaryHex,
+            emissive: t.primaryHex,
+            emissiveIntensity: 0.4,
+            roughness: 0.25,
+            metalness: 0.6,
+            transparent: true,
+            opacity: 0.85,
+          });
+
+          const petalGeo = new THREE.OctahedronGeometry(0.42, 0);
+          petalGeo.scale(0.55, 1.55, 0.22);
+
+          for (let i = 0; i < 12; i++) {
+            const angle = (i / 12) * Math.PI * 2;
+            const ringRadius = i % 2 === 0 ? 2.85 : 3.25;
+            const petal = new THREE.Mesh(petalGeo, themeMaterials.petal);
+            petal.position.set(
+              Math.cos(angle) * ringRadius,
+              (i % 2 === 0 ? -0.35 : 0.35),
+              Math.sin(angle) * ringRadius
+            );
+            petal.lookAt(0, 0, 0);
+            petal.rotateX(Math.PI * 0.35);
+            petal.userData = { angle, baseRadius: ringRadius, phase: i * 0.52 };
+            petalGroup.add(petal);
+          }
+
+          // Tilted Rotating Cyber Rings
+          themeMaterials.ring1 = new THREE.MeshBasicMaterial({
+            color: t.primaryHex,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.38,
+          });
+          themeMaterials.ring2 = new THREE.MeshBasicMaterial({
+            color: t.secondaryHex,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.35,
+          });
+
+          const ringConfigs = [
+            { r: 3.7, tube: 0.035, rx: 1.15, ry: 0.3, mat: themeMaterials.ring1, speed: 0.004 },
+            { r: 4.35, tube: 0.025, rx: -0.95, ry: 0.7, mat: themeMaterials.ring2, speed: -0.003 },
+            { r: 5.05, tube: 0.02, rx: 0.45, ry: -1.1, mat: themeMaterials.ring1, speed: 0.0022 },
+          ];
+
+          ringConfigs.forEach((cfg) => {
+            const ringGeo = new THREE.TorusGeometry(cfg.r, cfg.tube, 10, 84);
+            const ring = new THREE.Mesh(ringGeo, cfg.mat);
+            ring.rotation.set(cfg.rx, cfg.ry, 0);
+            ring.userData = { speed: cfg.speed };
+            sculptureGroup.add(ring);
+            ringMeshes.push(ring);
+          });
+
+          // Orbiting TCP/IP Data Packet Spheres with Trails
+          themeMaterials.packet = new THREE.MeshBasicMaterial({ color: t.accentHex });
+          themeMaterials.trail = new THREE.MeshBasicMaterial({
+            color: t.secondaryHex,
+            transparent: true,
+            opacity: 0.45,
+          });
+
+          const packetGeo = new THREE.SphereGeometry(0.11, 12, 12);
+          const trailGeo = new THREE.SphereGeometry(0.055, 8, 8);
+
+          for (let i = 0; i < 6; i++) {
+            const mesh = new THREE.Mesh(packetGeo, themeMaterials.packet);
+            sculptureGroup.add(mesh);
+
+            const trails = [];
+            for (let k = 0; k < 5; k++) {
+              const tm = new THREE.Mesh(trailGeo, themeMaterials.trail);
+              tm.scale.setScalar(1 - k * 0.16);
+              sculptureGroup.add(tm);
+              trails.push(tm);
+            }
+
+            orbitingPackets.push({
+              mesh,
+              trails,
+              radius: 3.4 + (i % 3) * 0.85,
+              speed: (0.65 + i * 0.14) * (i % 2 === 0 ? 1 : -1),
+              inclination: 0.4 + i * 0.45,
+              phase: i * 1.15,
+            });
+          }
+
+          // ---- 3D WAVE TERRAIN FLOOR ----
+          terrainGeo = new THREE.PlaneGeometry(76, 76, 56, 56);
+          terrainBaseZ = new Float32Array(terrainGeo.attributes.position.count);
+          themeMaterials.terrain = new THREE.MeshBasicMaterial({
+            color: t.terrainHex,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.26,
+          });
+          terrainMesh = new THREE.Mesh(terrainGeo, themeMaterials.terrain);
+          terrainMesh.rotation.x = -Math.PI / 2;
+          terrainMesh.position.y = -4.2;
+          scene.add(terrainMesh);
+
+          // ---- 1,400+ 3D PARTICLE NEBULA ----
+          const particleCount = 1400;
+          const positions = new Float32Array(particleCount * 3);
+          for (let i = 0; i < particleCount; i++) {
+            positions[i * 3] = (Math.random() - 0.5) * 65;
+            positions[i * 3 + 1] = (Math.random() - 0.5) * 42;
+            positions[i * 3 + 2] = (Math.random() - 0.5) * 65;
+          }
+          particleGeo = new THREE.BufferGeometry();
+          particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+          themeMaterials.particles = new THREE.PointsMaterial({
+            color: t.accentHex,
+            size: 0.13,
+            transparent: true,
+            opacity: 0.78,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          });
+          particlePoints = new THREE.Points(particleGeo, themeMaterials.particles);
+          scene.add(particlePoints);
+
+          // ---- WARP SPEED STREAK LINES ----
+          const streakCount = 140;
+          const streakPositions = new Float32Array(streakCount * 6);
+          for (let i = 0; i < streakCount; i++) {
+            const x = (Math.random() - 0.5) * 46;
+            const y = (Math.random() - 0.5) * 30;
+            const z = (Math.random() - 0.5) * 55;
+            streakPositions[i * 6] = x;
+            streakPositions[i * 6 + 1] = y;
+            streakPositions[i * 6 + 2] = z;
+            streakPositions[i * 6 + 3] = x;
+            streakPositions[i * 6 + 4] = y;
+            streakPositions[i * 6 + 5] = z - 2.6;
+          }
+          warpLineGeo = new THREE.BufferGeometry();
+          warpLineGeo.setAttribute('position', new THREE.BufferAttribute(streakPositions, 3));
+          themeMaterials.warp = new THREE.LineBasicMaterial({
+            color: t.secondaryHex,
+            transparent: true,
+            opacity: 0,
+            blending: THREE.AdditiveBlending,
+          });
+          warpLines = new THREE.LineSegments(warpLineGeo, themeMaterials.warp);
+          scene.add(warpLines);
+
+          // Start animation loop
+          animateScene();
+        } catch (err) {
+          console.error('Three.js initialization error:', err);
+        }
+      }
+
+      /* ----------------------------------------------------------------------
+         3. 3D INTERACTIVE EFFECTS (RIPPLES, PACKET BURST, THEME, WARP)
+         ---------------------------------------------------------------------- */
+      function triggerTerrainRipple(worldX = 0, worldZ = 0) {
+        terrainRipples.push({
+          x: worldX,
+          z: worldZ,
+          radius: 0.2,
+          strength: 1.85,
+        });
+        corePulse = 1.0;
+      }
+
+      function triggerPacketBurst() {
+        const geo = new THREE.SphereGeometry(0.14, 10, 10);
+        for (let i = 0; i < 18; i++) {
+          const mesh = new THREE.Mesh(geo, themeMaterials.packet);
+          sculptureGroup.add(mesh);
+          burstPackets.push({
+            mesh,
+            angle: (i / 18) * Math.PI * 2,
+            radius: 1.5,
+            y: (Math.random() - 0.5) * 1.4,
+            speed: 0.14 + Math.random() * 0.08,
+            life: 1.0,
+          });
+        }
+        triggerTerrainRipple(0, 0);
+      }
+
+      function applyTheme(key) {
+        currentTheme = key;
+        const t = THEMES[key];
+        document.body.classList.toggle('theme-matrix', key === 'matrix');
+
+        // Update nav & HUD buttons
+        document.getElementById('nav-theme-icon').textContent = t.icon;
+        document.getElementById('nav-theme-label').textContent = t.label;
+        document.getElementById('hud-theme-icon').textContent = t.icon;
+
+        // Update Three.js scene colors & lights in real time
+        if (scene) {
+          scene.background.setHex(t.bgHex);
+          scene.fog.color.setHex(t.fogHex);
+          pointLight1.color.setHex(t.light1Hex);
+          pointLight2.color.setHex(t.light2Hex);
+
+          themeMaterials.core.color.setHex(t.primaryHex);
+          themeMaterials.core.emissive.setHex(t.secondaryHex);
+          themeMaterials.shell.color.setHex(t.accentHex);
+          themeMaterials.petal.color.setHex(t.secondaryHex);
+          themeMaterials.petal.emissive.setHex(t.primaryHex);
+          themeMaterials.ring1.color.setHex(t.primaryHex);
+          themeMaterials.ring2.color.setHex(t.secondaryHex);
+          themeMaterials.packet.color.setHex(t.accentHex);
+          themeMaterials.trail.color.setHex(t.secondaryHex);
+          themeMaterials.terrain.color.setHex(t.terrainHex);
+          themeMaterials.particles.color.setHex(t.accentHex);
+          themeMaterials.warp.color.setHex(t.secondaryHex);
+        }
+
+        triggerTerrainRipple(0, 0);
+      }
+
+      function toggleTheme() {
+        applyTheme(currentTheme === 'wisteria' ? 'matrix' : 'wisteria');
+      }
+
+      function toggleWarp() {
+        isWarp = !isWarp;
+        const hudWarpBtn = document.getElementById('hud-warp-btn');
+        hudWarpBtn.classList.toggle('active-state', isWarp);
+        triggerTerrainRipple(0, 0);
+        return isWarp;
+      }
+
+      /* ----------------------------------------------------------------------
+         4. ANIMATION LOOP (60fps)
+         ---------------------------------------------------------------------- */
+      const clock = new THREE.Clock();
+
+      function animateScene() {
+        requestAnimationFrame(animateScene);
+        const elapsed = clock.getElapsedTime();
+        const speedMult = isWarp ? 3.8 : 1.0;
+
+        // Smooth mouse interpolation
+        mouse.x += (mouse.tx - mouse.x) * 0.05;
+        mouse.y += (mouse.ty - mouse.y) * 0.05;
+
+        // Scroll-driven Camera Fly-Through waypoints
+        // 0.0 (Home) -> 0.35 (Projects) -> 0.7 (Toolkit) -> 1.0 (Terminal)
+        const angle = scrollProgress * Math.PI * 1.15;
+        const targetCamX = Math.sin(angle) * 6.2 + mouse.x * 1.8;
+        const targetCamY = 1.4 + Math.cos(scrollProgress * Math.PI) * 1.2 - mouse.y * 1.1;
+        const targetCamZ = 11.2 - Math.sin(scrollProgress * Math.PI) * 3.1;
+
+        camera.position.x += (targetCamX - camera.position.x) * 0.045;
+        camera.position.y += (targetCamY - camera.position.y) * 0.045;
+        camera.position.z += (targetCamZ - camera.position.z) * 0.045;
+        camera.lookAt(0, 0.35, 0);
+
+        // Core Pulse decay
+        if (corePulse > 0.005) {
+          corePulse *= 0.93;
+        } else {
+          corePulse = 0;
+        }
+        const pulseScale = 1 + corePulse * 0.24;
+
+        // Sculpture rotation & breathing
+        coreMesh.rotation.x += 0.006 * speedMult;
+        coreMesh.rotation.y += 0.009 * speedMult;
+        coreMesh.scale.setScalar(pulseScale);
+        themeMaterials.core.emissiveIntensity = 0.55 + corePulse * 1.1;
+
+        shellMesh.rotation.y -= 0.004 * speedMult;
+        shellMesh.rotation.z += 0.003 * speedMult;
+        shellMesh.scale.setScalar(1 + corePulse * 0.14);
+
+        // Blooming petals animation
+        petalGroup.rotation.y += 0.0045 * speedMult;
+        petalGroup.children.forEach((petal) => {
+          const d = petal.userData;
+          const breathe = Math.sin(elapsed * 1.8 + d.phase) * 0.22 + corePulse * 0.45;
+          const r = d.baseRadius + breathe;
+          petal.position.x = Math.cos(d.angle) * r;
+          petal.position.z = Math.sin(d.angle) * r;
+        });
+
+        // Tilted cyber rings
+        ringMeshes.forEach((ring) => {
+          ring.rotation.z += ring.userData.speed * speedMult;
+        });
+
+        // Orbiting TCP/IP data packets & trails
+        orbitingPackets.forEach((p) => {
+          const tNow = elapsed * p.speed * (isWarp ? 2.4 : 1) + p.phase;
+          const x = Math.cos(tNow) * p.radius;
+          const z = Math.sin(tNow) * p.radius;
+          const y = Math.sin(tNow * 1.5) * Math.sin(p.inclination) * 1.6;
+          p.mesh.position.set(x, y, z);
+
+          p.trails.forEach((tm, idx) => {
+            const tTrail = tNow - (idx + 1) * 0.12 * Math.sign(p.speed);
+            tm.position.set(
+              Math.cos(tTrail) * p.radius,
+              Math.sin(tTrail * 1.5) * Math.sin(p.inclination) * 1.6,
+              Math.sin(tTrail) * p.radius
+            );
+          });
+        });
+
+        // Burst packets from `packet` terminal command
+        for (let i = burstPackets.length - 1; i >= 0; i--) {
+          const bp = burstPackets[i];
+          bp.angle += bp.speed;
+          bp.radius += 0.12;
+          bp.life -= 0.016;
+          bp.mesh.position.set(
+            Math.cos(bp.angle) * bp.radius,
+            bp.y + Math.sin(bp.angle * 2) * 0.6,
+            Math.sin(bp.angle) * bp.radius
+          );
+          bp.mesh.scale.setScalar(Math.max(0.01, bp.life));
+          if (bp.life <= 0) {
+            sculptureGroup.remove(bp.mesh);
+            burstPackets.splice(i, 1);
+          }
+        }
+
+        // ---- 3D WAVE TERRAIN + SHOCKWAVE RIPPLES ----
+        for (let i = terrainRipples.length - 1; i >= 0; i--) {
+          terrainRipples[i].radius += 0.42;
+          terrainRipples[i].strength *= 0.968;
+          if (terrainRipples[i].strength < 0.03) {
+            terrainRipples.splice(i, 1);
+          }
+        }
+
+        const posAttr = terrainGeo.attributes.position;
+        for (let i = 0; i < posAttr.count; i++) {
+          const vx = posAttr.getX(i);
+          const vy = posAttr.getY(i); // maps to -Z in world space
+          let z =
+            Math.sin(vx * 0.18 + elapsed * 1.15) * 0.55 +
+            Math.cos(vy * 0.18 + elapsed * 0.95) * 0.55;
+
+          for (let r = 0; r < terrainRipples.length; r++) {
+            const rip = terrainRipples[r];
+            const dist = Math.hypot(vx - rip.x, -vy - rip.z);
+            const band = Math.abs(dist - rip.radius);
+            if (band < 4.5) {
+              z += Math.cos((band / 4.5) * Math.PI * 0.5) * rip.strength;
+            }
+          }
+          posAttr.setZ(i, z);
+        }
+        posAttr.needsUpdate = true;
+
+        // ---- PARTICLE NEBULA & WARP STREAKS ----
+        const pPos = particleGeo.attributes.position;
+        const driftZ = isWarp ? 0.85 : 0.03;
+        for (let i = 0; i < pPos.count; i++) {
+          let pz = pPos.getZ(i) + driftZ;
+          if (pz > 32) pz = -32;
+          pPos.setZ(i, pz);
+        }
+        pPos.needsUpdate = true;
+        particlePoints.rotation.y += 0.0006 * speedMult;
+
+        // Warp streaks visibility & motion
+        const targetWarpOpacity = isWarp ? 0.65 : 0;
+        themeMaterials.warp.opacity += (targetWarpOpacity - themeMaterials.warp.opacity) * 0.08;
+        if (themeMaterials.warp.opacity > 0.01) {
+          const wPos = warpLineGeo.attributes.position;
+          for (let i = 0; i < wPos.count; i += 2) {
+            let z1 = wPos.getZ(i) + 1.5;
+            if (z1 > 25) z1 = -35;
+            wPos.setZ(i, z1);
+            wPos.setZ(i + 1, z1 - 3.4);
+          }
+          wPos.needsUpdate = true;
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      /* ----------------------------------------------------------------------
+         5. WINDOW, POINTER, SCROLL & HUD EVENTS
+         ---------------------------------------------------------------------- */
+      window.addEventListener('resize', () => {
+        if (!renderer || !camera) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        mouse.tx = (e.clientX / window.innerWidth) * 2 - 1;
+        mouse.ty = (e.clientY / window.innerHeight) * 2 - 1;
+      }, { passive: true });
+
+      window.addEventListener('scroll', () => {
+        const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        scrollProgress = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+      }, { passive: true });
+
+      // Click anywhere on the 3D background to trigger terrain ripple & core pulse
+      window.addEventListener('click', (e) => {
+        if (e.target.closest('.interactive-ui')) return;
+        const nx = (e.clientX / window.innerWidth) * 2 - 1;
+        const ny = (e.clientY / window.innerHeight) * 2 - 1;
+        triggerTerrainRipple(nx * 14, ny * 12);
+      });
+
+      // Nav & HUD button bindings
+      document.getElementById('nav-theme-btn').addEventListener('click', toggleTheme);
+      document.getElementById('hud-theme-btn').addEventListener('click', toggleTheme);
+      document.getElementById('hud-ripple-btn').addEventListener('click', () => triggerTerrainRipple(0, 0));
+      document.getElementById('hud-warp-btn').addEventListener('click', toggleWarp);
+
+      /* ----------------------------------------------------------------------
+         6. 3D HOVER TILT ON PROJECT CARDS
+         ---------------------------------------------------------------------- */
+      document.querySelectorAll('.tilt-card').forEach((card) => {
+        card.addEventListener('mousemove', (e) => {
+          const rect = card.getBoundingClientRect();
+          const x = e.clientX - rect.left;
+          const y = e.clientY - rect.top;
+          card.style.setProperty('--mouse-x', `${x}px`);
+          card.style.setProperty('--mouse-y', `${y}px`);
+          const rx = ((y / rect.height) - 0.5) * -9;
+          const ry = ((x / rect.width) - 0.5) * 9;
+          card.style.transform = `perspective(900px) rotateX(${rx}deg) rotateY(${ry}deg) translateY(-4px)`;
+        });
+        card.addEventListener('mouseleave', () => {
+          card.style.transform = 'perspective(900px) rotateX(0deg) rotateY(0deg) translateY(0px)';
+        });
+      });
+
+      /* ----------------------------------------------------------------------
+         7. INTERACTIVE TERMINAL (root@akifomar:~#)
+         ---------------------------------------------------------------------- */
+      const termOutput = document.getElementById('term-output');
+      const termForm = document.getElementById('term-form');
+      const termInput = document.getElementById('term-input');
+      const cmdHistory = [];
+      let historyIdx = -1;
+
+      function printLine(html, cls = 'text-slate-300') {
+        const div = document.createElement('div');
+        div.className = cls;
+        div.innerHTML = html;
+        termOutput.appendChild(div);
+        termOutput.scrollTop = termOutput.scrollHeight;
+      }
+
+      const COMMANDS = {
+        help: () => {
+          printLine('<span class="text-accent-1 font-semibold">Available Commands:</span>');
+          printLine('  <span class="text-accent-3">whoami</span>    — Profile info &amp; cybersecurity track');
+          printLine('  <span class="text-accent-3">projects</span>  — List all 4 featured builds with links');
+          printLine('  <span class="text-accent-3">skills</span>    — Current stack &amp; active learning tracks');
+          printLine('  <span class="text-accent-3">theme</span>     — Switch 3D scene between Wisteria Shimmer &amp; Cyber Matrix');
+          printLine('  <span class="text-accent-3">warp</span>      — Toggle hyperdrive warp speed in the 3D scene');
+          printLine('  <span class="text-accent-3">packet</span>    — Launch 3D TCP/IP packet burst + simulated trace');
+          printLine('  <span class="text-accent-3">clear</span>     — Clear terminal output');
+        },
+        whoami: () => {
+          printLine('<span class="text-accent-1 font-semibold">Akif Omar</span> — Computer Science @ Bennett University');
+          printLine('Specialisation: Cybersecurity');
+          printLine('Tagline:        "I build interfaces and keep digging until I understand the system underneath."');
+          printLine('Motto:          "Make it useful. Understand why it works."');
+        },
+        projects: () => {
+          printLine('<span class="text-accent-1 font-semibold">Featured Builds:</span>');
+          printLine('  1. <a href="https://github.com/akifomar/minimal-calculator" target="_blank" class="underline text-accent-3 hover:text-white">Minimal Calculator</a> · <a href="https://akifomar.github.io/minimal-calculator/" target="_blank" class="text-accent-2 hover:underline">[Live ↗]</a>');
+          printLine('  2. <a href="https://github.com/akifomar/network-fundamentals" target="_blank" class="underline text-accent-3 hover:text-white">Network Fundamentals</a> · <a href="https://akifomar.github.io/network-fundamentals/" target="_blank" class="text-accent-2 hover:underline">[Live ↗]</a>');
+          printLine('  3. <a href="https://github.com/akifomar/study-planner" target="_blank" class="underline text-accent-3 hover:text-white">Study Sprint</a> · <a href="https://akifomar.github.io/study-planner/" target="_blank" class="text-accent-2 hover:underline">[Live ↗]</a>');
+          printLine('  4. <a href="https://github.com/akifomar/akifomar.github.io" target="_blank" class="underline text-accent-3 hover:text-white">3D Cyber-Botanical Portfolio</a> · <a href="https://akifomar.github.io/" target="_blank" class="text-accent-2 hover:underline">[Live ↗]</a>');
+        },
+        skills: () => {
+          printLine('<span class="text-accent-1 font-semibold">[SHIPPING WITH]</span>  HTML5 · CSS3 · JavaScript · WebGL / Three.js');
+          printLine('<span class="text-accent-2 font-semibold">[LEVELING UP IN]</span> Python · Linux · TCP/IP Networking · Cybersecurity Fundamentals');
+        },
+        theme: () => {
+          toggleTheme();
+          printLine(`3D WebGL theme switched to <span class="text-accent-1 font-semibold">${THEMES[currentTheme].label}</span>.`);
+        },
+        warp: () => {
+          const active = toggleWarp();
+          printLine(
+            active
+              ? '<span class="text-accent-2 font-semibold">⚡ WARP ENGAGED:</span> Star streaks active &amp; sculpture velocity increased.'
+              : '<span class="text-accent-3">Warp disengaged.</span> Returning to ambient cruise speed.'
+          );
+        },
+        packet: () => {
+          triggerPacketBurst();
+          printLine('<span class="text-accent-2 font-semibold">[TCP/IP TRACE]</span> Launching 18 glowing packet nodes around core...');
+          printLine('  L4 Transport  → SYN seq=0 win=64240 <span class="text-accent-1">[OK]</span>');
+          printLine('  L3 Network    → IPv4 src=akifomar.dev dst=core.webgl ttl=64 <span class="text-accent-1">[OK]</span>');
+          printLine('  L2 Data Link  → Frame encapsulated &amp; dispatched across terrain <span class="text-accent-1">[OK]</span>');
+        },
+        clear: () => {
+          termOutput.innerHTML = '';
+        },
+      };
+
+      function runCommand(raw) {
+        const cmd = raw.trim().toLowerCase();
+        if (!cmd) return;
+        cmdHistory.unshift(cmd);
+        historyIdx = -1;
+
+        const safe = cmd.replace(/</g, '&lt;');
+        printLine(`<span class="text-accent-2">root@akifomar:~#</span> <span class="text-white">${safe}</span>`);
+
+        if (COMMANDS[cmd]) {
+          COMMANDS[cmd]();
+        } else {
+          printLine(`<span class="text-rose-400">command not found: ${safe}</span> — type <span class="text-accent-3">help</span> to see available commands.`);
+        }
+      }
+
+      termForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        runCommand(termInput.value);
+        termInput.value = '';
+      });
+
+      termInput.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowUp' && cmdHistory.length) {
+          e.preventDefault();
+          historyIdx = Math.min(historyIdx + 1, cmdHistory.length - 1);
+          termInput.value = cmdHistory[historyIdx];
+        } else if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          historyIdx = Math.max(historyIdx - 1, -1);
+          termInput.value = historyIdx === -1 ? '' : cmdHistory[historyIdx];
+        }
+      });
+
+      document.querySelectorAll('.cmd-chip').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          runCommand(btn.dataset.cmd);
+          termInput.focus();
+        });
+      });
+
+      /* ----------------------------------------------------------------------
+         8. BOOT ON WINDOW LOAD
+         ---------------------------------------------------------------------- */
+      window.onload = function () {
+        initThreeScene();
+        printLine('[BOOT] Three.js WebGL engine online (r128).', 'text-slate-400');
+        printLine('[OK]   Wisteria Shimmer shader palette &amp; wave terrain active.', 'text-accent-3');
+        printLine('Type <span class="text-accent-1 font-semibold">help</span> or click any quick-run chip above to control the 3D world.', 'text-white');
+      };
+    })();
+  </script>
+</body>
+</html>
